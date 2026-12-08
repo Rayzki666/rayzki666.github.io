@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#12122a">
+<meta name="theme-color" content="#1B2038">
 <title>Home Quests</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
 </head>
@@ -101,9 +101,9 @@
 
     <label>TYPE</label>
     <div class="seg" id="catSeg">
-      <button type="button" data-cat="home" class="on">🧹 Home &amp; errands</button>
-      <button type="button" data-cat="kid">🧸 Kiddo</button>
-      <button type="button" data-cat="date">✨ Date &amp; surprise</button>
+      <button type="button" data-cat="home" class="on"><i data-icon="Brush"></i>Home &amp; errands</button>
+      <button type="button" data-cat="kid"><i data-icon="Baby"></i>Kiddo</button>
+      <button type="button" data-cat="date"><i data-icon="Heart"></i>Date &amp; surprise</button>
     </div>
 
     <div class="chips" id="templates"></div>
@@ -138,6 +138,7 @@
 <!-- banners -->
 <div id="banner" class="banner hidden" aria-live="polite">
   <div class="banner-band">
+    <div class="banner-icon" id="bannerIcon"></div>
     <p class="banner-kicker" id="bannerKicker">NEW QUEST</p>
     <p class="banner-title" id="bannerTitle">Bath time</p>
     <p class="banner-sub" id="bannerSub"></p>
@@ -145,6 +146,7 @@
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
 </body>

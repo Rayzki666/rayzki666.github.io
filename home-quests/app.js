@@ -5,6 +5,35 @@
   const hearts = n => '♥'.repeat(n);
   const other = p => (p === 'a' ? 'b' : 'a');
 
+  // ---------- icons (Lucide, ISC licence) ----------
+  const CAT = { home: { color: 'var(--c-home)', hex: '#4FC3F7', icon: 'Brush' }, kid: { color: 'var(--c-kid)', hex: '#FFC145', icon: 'Baby' }, date: { color: 'var(--c-date)', hex: '#F26BA6', icon: 'Heart' } };
+  const TITLE_ICON = {
+    'Dishes': 'Utensils', 'Groceries': 'ShoppingCart', 'Bins out': 'Trash2', 'Laundry': 'Shirt', 'Coffee run': 'Coffee', 'Pick me up': 'Car',
+    'Bath time': 'Bath', 'Playground run': 'FerrisWheel', 'Bedtime story': 'BookOpen', 'Morning shift': 'Sun', 'Kid lunch': 'Sandwich',
+    'Date night': 'Wine', 'Christmas lights': 'Sparkles', 'Noodle night': 'Soup', 'Movie night': 'Clapperboard', 'Surprise me': 'Gift',
+  };
+  const iconOf = q => TITLE_ICON[q.title] || CAT[q.cat].icon;
+  function glyph(name, size = 20, sw = 2.5) {
+    if (!window.lucide) return '';
+    const el = lucide.createElement(lucide.icons[name] || lucide.icons.MapPin);
+    el.setAttribute('width', size); el.setAttribute('height', size); el.setAttribute('stroke-width', sw);
+    return el.outerHTML;
+  }
+  function glyphInner(name) {
+    if (!window.lucide) return '';
+    return lucide.createElement(lucide.icons[name] || lucide.icons.MapPin).innerHTML;
+  }
+  const blip = (q, size = 36, pulse = false) =>
+    `<span class="blip${pulse ? ' pulse' : ''}" style="--c:${CAT[q.cat].color};width:${size}px;height:${size}px">${glyph(iconOf(q), Math.round(size * 0.5))}</span>`;
+  // same badge drawn inside the home-map SVG
+  function svgBlip(q, cx, cy, pulse) {
+    const c = CAT[q.cat].hex, r = 18;
+    return `<g class="map-blip">${pulse ? `<circle class="ring" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c}" stroke-width="3"/>` : ''}
+      <circle cx="${cx}" cy="${cy + 2}" r="${r + 1}" fill="rgba(0,0,0,.35)"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}" stroke="#0E1226" stroke-width="3"/>
+      <svg x="${cx - 11}" y="${cy - 11}" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round">${glyphInner(iconOf(q))}</svg></g>`;
+  }
+
   let state = Store.load();
   let me = localStorage.getItem('home-quests-me');
   let seen = snapshot(state);
@@ -102,10 +131,9 @@
     open.forEach(q => (byRoom[q.place.id] ||= []).push(q));
     $('#home-map .room-pins').innerHTML = Object.entries(byRoom).map(([id, qs]) => {
       const r = ROOMS.find(x => x.id === id); if (!r) return '';
-      const mine = qs.some(q => q.to === me);
-      const cx = r.x + r.w - 22, cy = r.y + 22;
-      return `<circle cx="${cx}" cy="${cy}" r="14" fill="${mine ? 'var(--pink)' : 'var(--teal)'}"/>
-              <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#12122a">${qs.length}</text>`;
+      const shown = qs.slice(0, 3);
+      const out = shown.map((q, i) => svgBlip(q, r.x + r.w - 26 - i * 42, r.h < 80 ? r.y + r.h / 2 + 6 : r.y + r.h - 28, q.to === me && q.status === 'open')).join('');
+      return out + (qs.length > 3 ? `<text x="${r.x + 12}" y="${r.y + r.h - 18}" fill="#c4c9e6" font-weight="800">+${qs.length - 3}</text>` : '');
     }).join('');
     $$('#home-map [data-room]').forEach(g => g.querySelector('.room').classList.toggle('hot', !!byRoom[g.dataset.room]));
   }
@@ -129,8 +157,9 @@
     markers.forEach(m => m.remove()); markers = [];
     state.quests.filter(q => q.status !== 'done' && q.place.type === 'city').forEach(q => {
       const el = document.createElement('div');
-      el.className = 'pin' + (q.to === me ? '' : ' mine');
+      el.className = 'blip-pin';
       el.title = q.title;
+      el.innerHTML = blip(q, 38, q.to === me && q.status === 'open');
       markers.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([q.place.lng, q.place.lat]).addTo(map));
     });
   }
@@ -157,7 +186,7 @@
   $$('#rewardSeg button').forEach(b => b.onclick = () => { draft.reward = +b.dataset.r; setSeg('#rewardSeg', 'r', b.dataset.r); });
 
   function drawTemplates() {
-    $('#templates').innerHTML = TEMPLATES[draft.cat].map(([t]) => `<button type="button">${esc(t)}</button>`).join('');
+    $('#templates').innerHTML = TEMPLATES[draft.cat].map(([t]) => `<button type="button">${glyph(TITLE_ICON[t] || CAT[draft.cat].icon, 15, 2.25)}${esc(t)}</button>`).join('');
     $$('#templates button').forEach((b, i) => b.onclick = () => {
       const [title, room] = TEMPLATES[draft.cat][i];
       $('#qTitle').value = title;
@@ -182,7 +211,7 @@
     state.quests.unshift(q);
     closeSheet();
     commit(`<b>${esc(name(me))}</b> sent “${esc(title)}”`);
-    flash('QUEST SENT', title, `to ${name(other(me))} · ${hearts(q.reward)}`);
+    flash('QUEST SENT', title, `to ${name(other(me))} · ${hearts(q.reward)}`, false, q);
   };
 
   // ---------- actions ----------
@@ -193,7 +222,7 @@
       q.status = 'done'; q.doneAt = Date.now();
       state.players[q.to].hearts += q.reward;
       commit(`<b>${esc(name(q.to))}</b> finished “${esc(q.title)}” ${hearts(q.reward)}`);
-      flash('QUEST COMPLETE', q.title, `+${hearts(q.reward)}`, true);
+      flash('QUEST COMPLETE', q.title, `+${hearts(q.reward)}`, true, q);
       bumpHearts();
     }
     if (what === 'cancel') { state.quests = state.quests.filter(x => x.id !== id); commit(); }
@@ -226,7 +255,7 @@
     }
     const status = q.status === 'accepted' ? ' · on it' : q.status === 'done' ? ' · done' : '';
     return `<div class="card from-${q.from}${q.status === 'done' ? ' done' : ''}">
-      <div class="card-top"><span class="card-title">${esc(q.title)}</span><span class="card-reward">${hearts(q.reward)}</span></div>
+      <div class="card-top"><span class="card-head">${blip(q, 38)}<span class="card-title">${esc(q.title)}</span></span><span class="card-reward">${hearts(q.reward)}</span></div>
       <div class="card-meta">${esc(meta)}${status}</div>
       ${q.details ? `<div class="card-details">${esc(q.details)}</div>` : ''}
       ${actions ? `<div class="card-actions">${actions}</div>` : ''}</div>`;
@@ -270,12 +299,13 @@
   function snapshot(s) { return Object.fromEntries(s.quests.map(q => [q.id, q.status])); }
   function announce(before, after) {
     for (const q of state.quests) {
-      if (!(q.id in before) && q.to === me) return flash('NEW QUEST', q.title, `from ${name(q.from)} · ${hearts(q.reward)}`);
-      if (before[q.id] !== 'done' && after[q.id] === 'done' && q.from === me) return flash('QUEST COMPLETE', q.title, `${name(q.to)} did it`, true);
+      if (!(q.id in before) && q.to === me) return flash('NEW QUEST', q.title, `from ${name(q.from)} · ${hearts(q.reward)}`, false, q);
+      if (before[q.id] !== 'done' && after[q.id] === 'done' && q.from === me) return flash('QUEST COMPLETE', q.title, `${name(q.to)} did it`, true, q);
     }
   }
   let bannerTimer;
-  function flash(kicker, title, sub, passed = false) {
+  function flash(kicker, title, sub, passed = false, q = null) {
+    $('#bannerIcon').innerHTML = q ? blip(q, 64, !passed) : '';
     const b = $('#banner');
     clearTimeout(bannerTimer);
     b.classList.remove('hidden', 'out', 'passed');
@@ -286,5 +316,6 @@
   }
   function bumpHearts() { const h = $('#hearts'); h.classList.remove('bump'); void h.offsetWidth; h.classList.add('bump'); }
 
+  $$('[data-icon]').forEach(el => el.innerHTML = glyph(el.dataset.icon, 16, 2.25));
   if (me && state.players.a.name) start(); else whoScreen();
 })();
