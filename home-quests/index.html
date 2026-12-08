@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12122a">
+<title>Home Quests</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+
+<!-- who are you -->
+<section id="who" class="screen hidden">
+  <p class="kicker">HOME QUESTS</p>
+  <h1>Who's playing?</h1>
+  <label class="who-label" for="nameA">PLAYER 1</label>
+  <input id="nameA" maxlength="16" placeholder="Name" autocomplete="off">
+  <label class="who-label" for="nameB">PLAYER 2</label>
+  <input id="nameB" maxlength="16" placeholder="Name" autocomplete="off">
+  <p class="who-q">This phone belongs to…</p>
+  <div class="who-row">
+    <button class="who-btn" data-me="a"><span class="av a" id="avA">1</span><b id="btnA">Player 1</b></button>
+    <button class="who-btn" data-me="b"><span class="av b" id="avB">2</span><b id="btnB">Player 2</b></button>
+  </div>
+</section>
+
+<!-- main -->
+<section id="app" class="hidden">
+  <header class="top">
+    <nav class="tabs">
+      <button data-tab="map" class="on">MAP</button>
+      <button data-tab="brief">BRIEF</button>
+      <button data-tab="shop">REWARDS</button>
+      <button data-tab="progress">US</button>
+    </nav>
+    <button id="hearts" class="hearts" title="Your hearts"><span id="heartCount">0</span><i>♥</i></button>
+  </header>
+
+  <!-- MAP -->
+  <div id="tab-map" class="tab on">
+    <div class="map-switch">
+      <button data-map="home" class="on">HOME</button>
+      <button data-map="city">CITY</button>
+    </div>
+    <div id="home-map" class="map-wrap"></div>
+    <div id="city-map" class="map-wrap hidden"></div>
+    <p class="map-hint" id="mapHint">Tap a room to send a quest there</p>
+  </div>
+
+  <!-- BRIEF -->
+  <div id="tab-brief" class="tab">
+    <h2>For you</h2>
+    <div id="forMe" class="list"></div>
+    <h2>You sent</h2>
+    <div id="fromMe" class="list"></div>
+    <h2 class="dim">Done</h2>
+    <div id="doneList" class="list"></div>
+  </div>
+
+  <!-- REWARDS -->
+  <div id="tab-shop" class="tab">
+    <h2 id="shopTitle">Spend on ...</h2>
+    <p class="sub" id="shopSub"></p>
+    <div id="shopList" class="list"></div>
+    <h2>What you offer</h2>
+    <p class="sub">Things your partner can buy with the hearts they earn from you.</p>
+    <div id="offerList" class="list"></div>
+    <form id="offerForm" class="inline-form">
+      <input id="offerTitle" placeholder="e.g. I take the kid all morning" maxlength="60" required>
+      <select id="offerCost"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select>
+      <button>ADD</button>
+    </form>
+  </div>
+
+  <!-- US -->
+  <div id="tab-progress" class="tab">
+    <div class="together">
+      <p class="kicker">THIS WEEK, TOGETHER</p>
+      <p class="big" id="weekDone">0</p>
+      <p class="sub">quests done between you two</p>
+    </div>
+    <h2>Recent</h2>
+    <div id="feed" class="list"></div>
+    <button id="switchMe" class="ghost">Switch player</button>
+  </div>
+
+  <button id="newQuest" class="fab">+ NEW QUEST</button>
+</section>
+
+<!-- new quest sheet -->
+<div id="sheet" class="sheet hidden" role="dialog" aria-modal="true">
+  <form id="questForm" class="sheet-body">
+    <div class="sheet-head">
+      <p class="kicker">QUEST DROP</p>
+      <button type="button" class="x" id="closeSheet" aria-label="Close">✕</button>
+    </div>
+    <h2 class="sheet-title">New quest for <span id="toName"></span></h2>
+
+    <label>TYPE</label>
+    <div class="seg" id="catSeg">
+      <button type="button" data-cat="home" class="on">🧹 Home &amp; errands</button>
+      <button type="button" data-cat="kid">🧸 Kiddo</button>
+      <button type="button" data-cat="date">✨ Date &amp; surprise</button>
+    </div>
+
+    <div class="chips" id="templates"></div>
+
+    <label for="qTitle">QUEST</label>
+    <input id="qTitle" maxlength="50" placeholder="What's the mission?" required>
+
+    <label for="qDetails">DETAILS</label>
+    <textarea id="qDetails" rows="2" maxlength="200" placeholder="Anything they should know"></textarea>
+
+    <label>WHERE</label>
+    <div class="where" id="whereLabel">🏠 Anywhere at home</div>
+
+    <label>WHEN</label>
+    <div class="seg small" id="whenSeg">
+      <button type="button" data-when="now">Now-ish</button>
+      <button type="button" data-when="today" class="on">Today</button>
+      <button type="button" data-when="week">This week</button>
+    </div>
+
+    <label>REWARD</label>
+    <div class="seg small" id="rewardSeg">
+      <button type="button" data-r="1" class="on">♥</button>
+      <button type="button" data-r="2">♥♥</button>
+      <button type="button" data-r="3">♥♥♥</button>
+    </div>
+
+    <button class="cta" type="submit">SEND QUEST</button>
+  </form>
+</div>
+
+<!-- banners -->
+<div id="banner" class="banner hidden" aria-live="polite">
+  <div class="banner-band">
+    <p class="banner-kicker" id="bannerKicker">NEW QUEST</p>
+    <p class="banner-title" id="bannerTitle">Bath time</p>
+    <p class="banner-sub" id="bannerSub"></p>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
