@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05090B">
+<title>Cry-o-Meter</title>
+<style>
+  :root{
+    --bg:#05090B; --panel:#0C1613; --screen:#07110D; --ink:#D9F7E6; --muted:#6F9483;
+    --trace:#1FAF5F; --glow:#3DF08A; --alarm:#FF4D4D; --amber:#FFC24B;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+  main{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))}
+  header{display:flex;justify-content:space-between;align-items:flex-end}
+  header h1{font-size:22px;font-weight:800;letter-spacing:2px}
+  header p{font-size:12px;color:var(--muted);margin-top:2px}
+  .rec{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#294a3a}
+  .live .dot{background:var(--alarm);animation:blink 1s steps(2,start) infinite}
+  @keyframes blink{to{visibility:hidden}}
+
+  .monitor{margin-top:12px;background:var(--panel);border:2px solid #17261F;border-radius:20px;padding:12px;transition:border-color .2s, box-shadow .2s}
+  .monitor.alarm{border-color:var(--alarm);box-shadow:0 0 0 3px rgba(255,77,77,.18)}
+  .top{display:flex;align-items:stretch;gap:10px}
+  .big{flex:1;min-width:0}
+  .lbl{font-size:10px;letter-spacing:1.5px;color:var(--muted)}
+  .hz{font-size:44px;font-weight:700;line-height:1;color:var(--glow);text-shadow:0 0 12px rgba(61,240,138,.45);font-variant-numeric:tabular-nums}
+  .hz small{font-size:14px;color:var(--muted);text-shadow:none;margin-left:4px}
+  .monitor.alarm .hz{color:var(--alarm);text-shadow:0 0 12px rgba(255,77,77,.5)}
+  .side{width:112px;display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+  .side .v{font-size:20px;font-weight:700;color:var(--amber);font-variant-numeric:tabular-nums}
+  .status{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:24px}
+  .status .e{font-size:22px;transition:transform .15s ease-out}
+  .status .e.bump{transform:scale(1.25)}
+  .status .t{font-size:14px;font-weight:700}
+  .warn{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:1px;color:#fff;background:var(--alarm);padding:3px 6px;border-radius:5px;display:none;white-space:nowrap}
+  .monitor.alarm .warn{display:block;animation:blink .6s steps(2,start) infinite}
+  .screenwrap{position:relative;margin-top:10px}
+  canvas#chart{width:100%;height:280px;display:block;border-radius:12px;background:var(--screen);touch-action:none}
+  .tip{position:absolute;pointer-events:none;background:#E9FFF2;color:#05110B;font-size:12px;line-height:1.35;padding:6px 8px;border-radius:8px;white-space:nowrap;display:none}
+  .foot{display:flex;justify-content:space-between;margin-top:6px;font-size:11px;color:var(--muted)}
+
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  button,.filebtn{appearance:none;border:0;border-radius:14px;padding:14px 10px;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;transition:transform .12s ease-out,opacity .2s}
+  button:active,.filebtn:active{transform:scale(.97)}
+  .primary{background:var(--trace);color:#03140A;grid-column:1 / -1}
+  .primary.stop{background:var(--alarm);color:#fff}
+  .ghost{background:#13211B;color:var(--ink)}
+  button:disabled{opacity:.35}
+  .filebtn input{display:none}
+  .err{color:var(--alarm);font-size:13px;margin-top:8px;display:none}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .stat{background:var(--panel);border-radius:16px;padding:12px}
+  .stat .k{font-size:10px;letter-spacing:1.2px;color:var(--muted);text-transform:uppercase}
+  .stat .v{font-size:22px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .stat .s{font-size:12px;color:var(--muted);margin-top:2px}
+  .verdict{margin-top:12px;background:#E9FFF2;color:#05110B;border-radius:18px;padding:16px;display:none}
+  .verdict .t{font-size:10px;letter-spacing:1.5px;opacity:.6}
+  .verdict .v{font-size:21px;font-weight:800;margin-top:4px}
+  .verdict .s{font-size:14px;margin-top:6px;line-height:1.45}
+  .fine{font-size:11px;color:var(--muted);margin-top:14px;line-height:1.6;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1 class="mono">CRY-O-METER</h1>
+      <p>Infant distress monitor · Ward: living room</p>
+    </div>
+    <div class="rec mono" id="rec"><span class="dot"></span><span id="recT">STANDBY</span></div>
+  </header>
+
+  <section class="monitor" id="monitor">
+    <div class="top">
+      <div class="big">
+        <div class="lbl mono">PITCH</div>
+        <div class="hz mono"><span id="hz">---</span><small>Hz</small></div>
+      </div>
+      <div class="side">
+        <div><div class="lbl mono">NOTE</div><div class="v mono" id="note">--</div></div>
+        <div><div class="lbl mono">PEAK</div><div class="v mono" id="peak">--</div></div>
+      </div>
+    </div>
+    <div class="status">
+      <span class="e" id="emoji">🍼</span><span class="t" id="level">Standby. Waiting for the first wail.</span>
+      <span class="warn mono">SOPRANO LIMIT</span>
+    </div>
+    <div class="screenwrap">
+      <canvas id="chart" aria-label="Live pitch trace of the cry"></canvas>
+      <div class="tip" id="tip"></div>
+    </div>
+    <div class="foot mono"><span id="span">10 s sweep</span><span>log scale · Hz</span></div>
+  </section>
+
+  <div class="btns">
+    <button class="primary" id="go">● Start monitoring</button>
+    <label class="filebtn ghost">Analyze recording<input type="file" id="file" accept="audio/*,video/*"></label>
+    <button class="ghost" id="share" disabled>Share report</button>
+  </div>
+  <div class="err" id="err"></div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Peak pitch</div><div class="v" id="sMax">--</div><div class="s" id="sMaxN">&nbsp;</div></div>
+    <div class="stat"><div class="k">Average pitch</div><div class="v" id="sAvg">--</div><div class="s" id="sAvgN">&nbsp;</div></div>
+    <div class="stat"><div class="k">Total crying</div><div class="v" id="sDur">--</div><div class="s" id="sDurN">&nbsp;</div></div>
+    <div class="stat"><div class="k">Longest breath</div><div class="v" id="sBreath">--</div><div class="s" id="sBreathN">&nbsp;</div></div>
+    <div class="stat"><div class="k">Range</div><div class="v" id="sRange">--</div><div class="s" id="sRangeN">&nbsp;</div></div>
+    <div class="stat"><div class="k">Above tenor high C</div><div class="v" id="sTenor">--</div><div class="s" id="sTenorN">&nbsp;</div></div>
+  </div>
+
+  <div class="verdict" id="verdict">
+    <div class="t mono">DIAGNOSIS</div>
+    <div class="v" id="vTitle"></div>
+    <div class="s" id="vSub"></div>
+  </div>
+
+  <p class="fine">Sound is processed on this phone only. Nothing is uploaded or saved.<br>Pitch is an estimate, and a full scream can fool it. For laughs only.</p>
+</main>
+
+<script>
+(() => {
+  // ---------- constants ----------
+  const FMIN = 120, FMAX = 2600;          // pitch search range (Hz)
+  const YMIN = 100, YMAX = 3000;          // chart y range (log)
+  const HOP = 0.04;                       // seconds between samples
+  const SWEEP = 10;                       // seconds per ECG sweep
+  const TRACE = '#1FAF5F', GLOW = '#3DF08A', GRID = '#0F2A1D', GRID2 = '#16402B', MUTED = '#6F9483', SCREEN = '#07110D';
+  const MONO = 'ui-monospace,"SF Mono",Menlo,Consolas,monospace';
+  const REFS = [
+    { f: 120,  label: 'Dad talking' },
+    { f: 220,  label: 'Mum talking' },
+    { f: 523,  label: 'Tenor high C' },
+    { f: 1047, label: 'Soprano high C' },
+    { f: 2093, label: 'C7 · whistle register' },
+  ];
+  const LEVELS = [
+    { f: 0,    e: '😗', t: 'Mild grumbling' },
+    { f: 300,  e: '😠', t: 'Formal complaint filed' },
+    { f: 420,  e: '😤', t: 'Negotiations have collapsed' },
+    { f: 523,  e: '🎤', t: 'Tenor high C exceeded' },
+    { f: 800,  e: '🚨', t: 'Audible to the whole building' },
+    { f: 1047, e: '🦸', t: 'Sopranos have left the building' },
+    { f: 2093, e: '🐬', t: 'Only dolphins can hear this now' },
+  ];
+  const levelOf = f => { let l = LEVELS[0]; for (const x of LEVELS) if (f >= x.f) l = x; return l; };
+  const NOTE = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const noteOf = f => { const n = Math.round(12 * Math.log2(f / 440)) + 69; return NOTE[n % 12] + (Math.floor(n / 12) - 1); };
+
+  // ---------- pitch (YIN) ----------
+  function yin(buf, sr) {
+    const tauMin = Math.floor(sr / FMAX), tauMax = Math.min(Math.floor(sr / FMIN), buf.length >> 1);
+    const W = buf.length - tauMax;
+    let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / buf.length);
+    if (rms < 0.012) return { f: 0, rms };
+    const d = new Float32Array(tauMax + 1);
+    for (let tau = 1; tau <= tauMax; tau++) {
+      let s = 0;
+      for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+      d[tau] = s;
+    }
+    let run = 0; d[0] = 1;
+    for (let tau = 1; tau <= tauMax; tau++) { run += d[tau]; d[tau] = run ? d[tau] * tau / run : 1; }
+    let tau = -1;
+    for (let t = tauMin; t <= tauMax; t++) {
+      if (d[t] < 0.15) { while (t + 1 <= tauMax && d[t + 1] < d[t]) t++; tau = t; break; }
+    }
+    if (tau < 0) return { f: 0, rms };
+    const a = d[tau - 1] ?? d[tau], b = d[tau], c = d[tau + 1] ?? d[tau];
+    const den = a + c - 2 * b;
+    const t2 = den ? tau + (a - c) / (2 * den) : tau;
+    const f = sr / t2;
+    return { f: (f >= FMIN && f <= FMAX) ? f : 0, rms };
+  }
+
+  // ---------- state ----------
+  let pts = [];            // {t, f, rms}
+  let mode = 'idle';       // idle | live | analyzing | done
+  let ctx, stream, analyser, buf, t0, lastSample = 0, raf, silentSince = 0;
+  let tapT = null, livePeak = 0;
+
+  const $ = id => document.getElementById(id);
+  const cv = $('chart'), g = cv.getContext('2d');
+
+  // ---------- smoothing / stats ----------
+  function cleaned(from = 0) {
+    const v = pts.filter(p => p.f > 0 && p.t >= from - 0.3);
+    return v.map((p, i) => {
+      const w = v.slice(Math.max(0, i - 2), i + 3).filter(q => Math.abs(q.t - p.t) < 0.25).map(q => q.f).sort((a, b) => a - b);
+      return { t: p.t, f: w[w.length >> 1] };
+    }).filter(p => p.t >= from);
+  }
+  const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+
+  function stats() {
+    const v = cleaned();
+    if (v.length < 5) return null;
+    const fs = v.map(p => p.f);
+    let peak = v[0]; for (const p of v) if (p.f > peak.f) peak = p;
+    const avg = Math.exp(fs.reduce((s, f) => s + Math.log(f), 0) / fs.length);
+    const voiced = v.length * HOP;
+    let best = 0, start = v[0].t, prev = v[0].t;
+    for (const p of v) { if (p.t - prev > 0.3) start = p.t; best = Math.max(best, p.t - start + HOP); prev = p.t; }
+    const lo = pct(fs, 0.05), hi = pct(fs, 0.95);
+    const semis = Math.round(12 * Math.log2(hi / lo));
+    const tenor = v.filter(p => p.f >= 523).length * HOP;
+    return { peak, avg, voiced, best, semis, tenor, v };
+  }
+
+  function verdict(s) {
+    const p = Math.round(s.peak.f);
+    if (p >= 2093) return ['🐬 Whistle-register specialist', `Peaked at ${p} Hz, deep in whistle territory (above C7). Neighbours may want earplugs.`];
+    if (p >= 1047) return ['🦸 Soprano slayer', `Peaked at ${p} Hz, higher than a soprano's high C. The opera house is on line one.`];
+    if (p >= 800)  return ['🚨 Code red', `Peaked at ${p} Hz. The whole building knows who's upset.`];
+    if (p >= 523)  return ['🎤 Tenors, stand down', `Peaked at ${p} Hz. Pavarotti's famous high C is only 523 Hz.`];
+    if (p >= 350)  return ['😤 Serious protest', `Peaked at ${p} Hz. Still holding something back.`];
+    return ['😗 The diplomat', `Peaked at ${p} Hz. More of a grumble than a cry.`];
+  }
+
+  function renderStats() {
+    const s = stats();
+    if (!s) return;
+    $('sMax').textContent = Math.round(s.peak.f) + ' Hz';
+    $('sMaxN').textContent = noteOf(s.peak.f) + ' · at ' + s.peak.t.toFixed(1) + ' s';
+    $('sAvg').textContent = Math.round(s.avg) + ' Hz';
+    $('sAvgN').textContent = (s.avg / 120).toFixed(1) + '× Dad\'s voice';
+    $('sDur').textContent = s.voiced.toFixed(1) + ' s';
+    $('sDurN').textContent = 'sound only, pauses not counted';
+    $('sBreath').textContent = s.best.toFixed(1) + ' s';
+    $('sBreathN').textContent = s.best >= 3 ? 'Impressive lungs' : 'Frequent breather';
+    $('sRange').textContent = s.semis + ' semitones';
+    $('sRangeN').textContent = '≈ ' + (s.semis / 12).toFixed(1) + ' octaves';
+    $('sTenor').textContent = s.tenor.toFixed(1) + ' s';
+    $('sTenorN').textContent = s.tenor > 0 ? 'time spent above 523 Hz' : 'not yet';
+    if (mode === 'done') {
+      const [a, b] = verdict(s);
+      $('vTitle').textContent = a; $('vSub').textContent = b;
+      $('verdict').style.display = 'block';
+      $('share').disabled = false;
+    }
+  }
+
+  // ---------- drawing ----------
+  const yOf = (f, top, h) => top + (1 - (Math.log(f) - Math.log(YMIN)) / (Math.log(YMAX) - Math.log(YMIN))) * h;
+
+  function grid(c, X, Y, W, H, fs) {
+    c.fillStyle = SCREEN; c.fillRect(X, Y, W, H);
+    const minor = 12 * fs;
+    c.lineWidth = 1;
+    c.strokeStyle = GRID; c.beginPath();
+    for (let x = X; x <= X + W; x += minor) { c.moveTo(Math.round(x) + .5, Y); c.lineTo(Math.round(x) + .5, Y + H); }
+    for (let y = Y; y <= Y + H; y += minor) { c.moveTo(X, Math.round(y) + .5); c.lineTo(X + W, Math.round(y) + .5); }
+    c.stroke();
+    c.strokeStyle = GRID2; c.beginPath();
+    for (let x = X; x <= X + W; x += minor * 5) { c.moveTo(Math.round(x) + .5, Y); c.lineTo(Math.round(x) + .5, Y + H); }
+    for (let y = Y; y <= Y + H; y += minor * 5) { c.moveTo(X, Math.round(y) + .5); c.lineTo(X + W, Math.round(y) + .5); }
+    c.stroke();
+  }
+
+  // dashed reference lines now, labels later (so the trace never covers them)
+  function refLines(c, X, top, W, h, fs) {
+    for (const r of REFS) {
+      const y = Math.round(yOf(r.f, top, h)) + .5;
+      c.strokeStyle = 'rgba(111,148,131,.55)'; c.lineWidth = 1; c.setLineDash([3 * fs, 5 * fs]);
+      c.beginPath(); c.moveTo(X, y); c.lineTo(X + W, y); c.stroke(); c.setLineDash([]);
+    }
+    return () => {
+      c.font = `${10 * fs}px ${MONO}`; c.textBaseline = 'bottom'; c.textAlign = 'right';
+      for (const r of REFS) {
+        const y = Math.round(yOf(r.f, top, h)) + .5, txt = r.label + ' ' + r.f, tw = c.measureText(txt).width;
+        c.fillStyle = 'rgba(7,17,13,.85)'; c.fillRect(X + W - tw - 6 * fs, y - 14 * fs, tw + 6 * fs, 12 * fs);
+        c.fillStyle = MUTED; c.fillText(txt, X + W - 2 * fs, y - 2 * fs);
+      }
+    };
+  }
+
+  // stroke runs of {x,y} with a phosphor glow
+  function glowPath(c, segs, fs, alpha = 1) {
+    c.save();
+    c.globalAlpha = alpha;
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath();
+    for (const s of segs) s.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y));
+    c.shadowColor = GLOW; c.shadowBlur = 10 * fs;
+    c.strokeStyle = TRACE; c.lineWidth = 2.2 * fs; c.stroke();
+    c.shadowBlur = 0; c.strokeStyle = 'rgba(210,255,228,.55)'; c.lineWidth = 0.8 * fs; c.stroke();
+    c.restore();
+  }
+
+  // voiced samples sit at their pitch; silence is a flatline along the bottom
+  function buildSegs(from, to, xOf, top, h, fs = 1) {
+    const base = top + h - 6 * fs;
+    const sm = new Map(cleaned(from).map(p => [p.t, p.f]));
+    const segs = []; let cur = [];
+    for (const p of pts) {
+      if (p.t < from || p.t > to) continue;
+      const f = sm.get(p.t);
+      const pt = { x: xOf(p.t), y: f ? yOf(f, top, h) : base, t: p.t, f: f || 0 };
+      if (cur.length && pt.x < cur[cur.length - 1].x) { segs.push(cur); cur = []; }
+      cur.push(pt);
+    }
+    if (cur.length) segs.push(cur);
+    return segs;
+  }
+
+  function drawLive(c, W, H) {
+    const pad = 8, top = 14, h = H - top - 16, w = W - pad * 2;
+    grid(c, 0, 0, W, H, 1);
+    const labels = refLines(c, pad, top, w, h, 1);
+    const now = pts.length ? pts[pts.length - 1].t : 0;
+    const cStart = Math.floor(now / SWEEP) * SWEEP;
+    const xOf = t => pad + ((t - Math.floor(t / SWEEP) * SWEEP) / SWEEP) * w;
+    const head = xOf(now);
+    // last sweep stays on screen, faded, and gets wiped just ahead of the pen
+    const old = buildSegs(cStart - SWEEP, cStart - 1e-6, xOf, top, h).map(s => s.filter(p => p.x > head + 18)).filter(s => s.length);
+    glowPath(c, old, 1, 0.3);
+    const cur = buildSegs(cStart, now, xOf, top, h);
+    glowPath(c, cur, 1, 1);
+    const lastSeg = cur[cur.length - 1], last = lastSeg && lastSeg[lastSeg.length - 1];
+    if (last) {
+      c.save(); c.shadowColor = GLOW; c.shadowBlur = 16;
+      c.fillStyle = '#E9FFF2'; c.beginPath(); c.arc(last.x, last.y, 3.5, 0, 7); c.fill(); c.restore();
+    } else {
+      // idle: a resting flatline
+      glowPath(c, [[{ x: pad, y: top + h - 6 }, { x: pad + w, y: top + h - 6 }]], 1, 0.5);
+    }
+    labels();
+  }
+
+  function drawFull(c, X, Y, W, H, fs, tap) {
+    const pad = 8 * fs, top = Y + 14 * fs, h = H - 14 * fs - 26 * fs, w = W - pad * 2;
+    grid(c, X, Y, W, H, fs);
+    const labels = refLines(c, X + pad, top, w, h, fs);
+    const end = Math.max(1, pts.length ? pts[pts.length - 1].t : 1);
+    const xOf = t => X + pad + (t / end) * w;
+    const segs = buildSegs(0, end, xOf, top, h, fs);
+    glowPath(c, segs, fs, 1);
+    c.font = `${10 * fs}px ${MONO}`; c.fillStyle = MUTED; c.textBaseline = 'top'; c.textAlign = 'center';
+    const step = end > 60 ? 15 : end > 25 ? 5 : end > 8 ? 2 : 1;
+    for (let t = step; t < end; t += step) c.fillText(t + 's', xOf(t), top + h + 8 * fs);
+    labels();
+    const v = segs.flat().filter(p => p.f > 0);
+    if (v.length) {
+      let pk = v[0]; for (const p of v) if (p.f > pk.f) pk = p;
+      c.fillStyle = SCREEN; c.beginPath(); c.arc(pk.x, pk.y, 6 * fs, 0, 7); c.fill();
+      c.fillStyle = '#FFC24B'; c.beginPath(); c.arc(pk.x, pk.y, 4 * fs, 0, 7); c.fill();
+      c.font = `bold ${12 * fs}px ${MONO}`; c.fillStyle = '#FFC24B'; c.textBaseline = 'bottom';
+      c.textAlign = pk.x > X + W * 0.75 ? 'right' : pk.x < X + W * 0.25 ? 'left' : 'center';
+      c.fillText('PEAK ' + Math.round(pk.f) + ' Hz', pk.x, pk.y - 9 * fs);
+    }
+    if (tap != null && v.length) {
+      let near = v[0]; for (const p of v) if (Math.abs(p.t - tap) < Math.abs(near.t - tap)) near = p;
+      c.strokeStyle = 'rgba(233,255,242,.45)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(near.x + .5, top); c.lineTo(near.x + .5, top + h); c.stroke();
+      c.fillStyle = '#E9FFF2'; c.beginPath(); c.arc(near.x, near.y, 4.5, 0, 7); c.fill();
+      return near;
+    }
+    return null;
+  }
+
+  function redraw() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const tip = $('tip');
+    if (mode === 'live' || mode === 'idle') { drawLive(g, W, H); tip.style.display = 'none'; return; }
+    const near = drawFull(g, 0, 0, W, H, 1, tapT);
+    if (near) {
+      tip.innerHTML = `<b>${Math.round(near.f)} Hz</b> · ${noteOf(near.f)}<br>${near.t.toFixed(1)} s · ${levelOf(near.f).t}`;
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.min(Math.max(0, near.x - tw / 2), W - tw) + 'px';
+      tip.style.top = Math.max(0, near.y - 56) + 'px';
+    } else tip.style.display = 'none';
+  }
+
+  function onTap(e) {
+    if (mode !== 'done' || !pts.length) return;
+    const rect = cv.getBoundingClientRect();
+    const end = Math.max(1, pts[pts.length - 1].t);
+    tapT = Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / (rect.width - 16))) * end;
+    redraw();
+  }
+  cv.addEventListener('pointerdown', onTap);
+  cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'mouse') onTap(e); });
+  cv.addEventListener('pointerleave', () => { if (mode === 'done') { tapT = null; redraw(); } });
+
+  // ---------- live readout ----------
+  let lastLevel = null;
+  function setLevel(L) {
+    if (L === lastLevel) return;
+    const e = $('emoji'); e.textContent = L.e; e.classList.add('bump'); setTimeout(() => e.classList.remove('bump'), 150);
+    $('level').textContent = L.t; lastLevel = L;
+  }
+  function showLive(f, t) {
+    const mon = $('monitor');
+    if (f > 0) {
+      silentSince = t;
+      $('hz').textContent = Math.round(f);
+      $('note').textContent = noteOf(f);
+      if (f > livePeak) { livePeak = f; $('peak').textContent = Math.round(f); }
+      setLevel(levelOf(f));
+      mon.classList.toggle('alarm', f >= 1047);
+    } else {
+      $('hz').textContent = '---';
+      mon.classList.remove('alarm');
+      if (t - silentSince > 2) {
+        lastLevel = null; $('emoji').textContent = livePeak ? '😴' : '👂';
+        $('level').textContent = livePeak ? 'Flatline. Peace restored.' : 'Listening…';
+      }
+    }
+  }
+
+  // ---------- live mic ----------
+  async function startLive() {
+    $('err').style.display = 'none';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+      showErr(secure ? 'No microphone access. Allow the mic for this page in Settings, then tap again.'
+                     : 'The mic only works on an https link. Open the https version, or use "Analyze recording".');
+      return;
+    }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 2048;
+    src.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    pts = []; tapT = null; livePeak = 0; lastLevel = null; t0 = ctx.currentTime; lastSample = -1; silentSince = 0;
+    mode = 'live';
+    $('peak').textContent = '--';
+    $('verdict').style.display = 'none'; $('share').disabled = true;
+    $('go').textContent = '■ Stop'; $('go').classList.add('stop');
+    $('rec').classList.add('live'); $('recT').textContent = 'LIVE';
+    $('span').textContent = SWEEP + ' s sweep';
+    $('level').textContent = 'Listening…'; $('emoji').textContent = '👂';
+    tick();
+  }
+  function tick() {
+    if (mode !== 'live') return;
+    const t = ctx.currentTime - t0;
+    if (t - lastSample >= HOP) {
+      analyser.getFloatTimeDomainData(buf);
+      const r = yin(buf, ctx.sampleRate);
+      pts.push({ t, f: r.f, rms: r.rms });
+      lastSample = t;
+      showLive(r.f, t);
+      if (pts.length % 10 === 0) renderStats();
+    }
+    redraw();
+    raf = requestAnimationFrame(tick);
+  }
+  function stopLive() {
+    cancelAnimationFrame(raf);
+    stream && stream.getTracks().forEach(t => t.stop());
+    ctx && ctx.close();
+    finish();
+  }
+  function finish() {
+    mode = 'done';
+    $('monitor').classList.remove('alarm');
+    $('go').textContent = '● Monitor again'; $('go').classList.remove('stop');
+    $('rec').classList.remove('live'); $('recT').textContent = 'REVIEW';
+    $('span').textContent = pts.length ? 'full session ' + pts[pts.length - 1].t.toFixed(1) + ' s · tap to inspect' : '';
+    const s = stats();
+    if (!s) { $('level').textContent = 'No proper crying detected.'; $('emoji').textContent = '😶'; }
+    else {
+      const L = levelOf(s.peak.f);
+      $('emoji').textContent = L.e; $('level').textContent = 'Peak: ' + L.t; lastLevel = null;
+      $('hz').textContent = Math.round(s.peak.f); $('note').textContent = noteOf(s.peak.f); $('peak').textContent = Math.round(s.peak.f);
+    }
+    renderStats(); redraw();
+  }
+
+  $('go').addEventListener('click', () => mode === 'live' ? stopLive() : startLive());
+
+  // ---------- file analysis ----------
+  async function analyzeBuffer(ab) {
+    const sr = ab.sampleRate, data = ab.getChannelData(0), N = 2048, hop = Math.round(HOP * sr);
+    pts = []; tapT = null; mode = 'analyzing';
+    for (let i = 0; i + N <= data.length; i += hop) {
+      const r = yin(data.subarray(i, i + N), sr);
+      pts.push({ t: i / sr, f: r.f, rms: r.rms });
+      if (pts.length % 400 === 0) await new Promise(r => setTimeout(r));
+    }
+    finish();
+  }
+
+  $('file').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (mode === 'live') stopLive();
+    $('err').style.display = 'none';
+    $('level').textContent = 'Reading the recording…'; $('emoji').textContent = '🎧';
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const ab = await ac.decodeAudioData(await f.arrayBuffer());
+      ac.close();
+      await analyzeBuffer(ab);
+    } catch (err) {
+      showErr('Couldn\'t open that file. Try a Voice Memos recording (m4a), or an mp3 / wav.');
+      $('level').textContent = 'Standby.'; $('emoji').textContent = '🍼';
+    }
+    e.target.value = '';
+  });
+
+  function showErr(m) { const e = $('err'); e.textContent = m; e.style.display = 'block'; }
+
+  // ---------- share card ----------
+  $('share').addEventListener('click', async () => {
+    const s = stats(); if (!s) return;
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const F = '-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif';
+    const rr = (X, Y, w, h, r, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X, Y, w, h, r); x.fill(); };
+    x.fillStyle = '#05090B'; x.fillRect(0, 0, W, H);
+    x.textBaseline = 'top'; x.textAlign = 'left';
+    x.fillStyle = '#D9F7E6'; x.font = `700 60px ${MONO}`; x.fillText('CRY-O-METER REPORT', 64, 60);
+    const d = new Date(), pad2 = n => String(n).padStart(2, '0');
+    x.fillStyle = '#6F9483'; x.font = `500 28px ${MONO}`;
+    x.fillText(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())} · session ${pts[pts.length - 1].t.toFixed(1)} s`, 64, 136);
+    rr(48, 196, W - 96, 580, 32, '#0C1613');
+    x.save(); x.beginPath(); x.roundRect(68, 216, W - 136, 540, 20); x.clip();
+    drawFull(x, 68, 216, W - 136, 540, 2.2, null); x.restore();
+    const cells = [
+      ['PEAK PITCH', Math.round(s.peak.f) + ' Hz', noteOf(s.peak.f)],
+      ['AVERAGE', Math.round(s.avg) + ' Hz', (s.avg / 120).toFixed(1) + '× Dad\'s voice'],
+      ['LONGEST BREATH', s.best.toFixed(1) + ' s', s.voiced.toFixed(1) + ' s of crying in total'],
+      ['RANGE', s.semis + ' semitones', '≈ ' + (s.semis / 12).toFixed(1) + ' octaves'],
+    ];
+    cells.forEach((cl, i) => {
+      const X = 48 + (i % 2) * ((W - 96) / 2 + 12), Y = 800 + Math.floor(i / 2) * 170, w = (W - 96) / 2 - 12;
+      rr(X, Y, w, 150, 26, '#0C1613');
+      x.fillStyle = '#6F9483'; x.font = `600 22px ${MONO}`; x.fillText(cl[0], X + 28, Y + 24);
+      x.fillStyle = '#D9F7E6'; x.font = `700 46px ${F}`; x.fillText(cl[1], X + 28, Y + 56);
+      x.fillStyle = '#6F9483'; x.font = `500 24px ${F}`; x.fillText(cl[2], X + 28, Y + 110);
+    });
+    const [vt, vs] = verdict(s);
+    rr(48, 1150, W - 96, 170, 30, '#E9FFF2');
+    x.fillStyle = '#05110B'; x.font = `800 44px ${F}`; x.fillText(vt, 80, 1172);
+    x.font = `500 26px ${F}`;
+    let line = '', yy = 1232;
+    for (const word of vs.split(' ')) {
+      const test = line ? line + ' ' + word : word;
+      if (x.measureText(test).width > W - 160) { x.fillText(line, 80, yy); line = word; yy += 34; } else line = test;
+    }
+    x.fillText(line, 80, yy);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    const file = new File([blob], 'cry-report.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Cry-o-Meter report' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cry-report.png'; a.click();
+  });
+
+  window.addEventListener('resize', redraw);
+  redraw();
+
+  // test hooks (no effect on normal use)
+  window.__analyzeBuffer = analyzeBuffer;
+  window.__simLive = (samples) => { mode = 'live'; pts = samples; samples.forEach(p => showLive(p.f, p.t)); renderStats(); redraw(); };
+})();
+</script>
+</body>
+</html>
